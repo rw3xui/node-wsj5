@@ -1,25 +1,33 @@
 #!/usr/bin/env node
 
-const os = require('os');
-const http = require('http');
-const fs = require('fs');
-const axios = require('axios');
-const net = require('net');
-const path = require('path');
-const crypto = require('crypto');
-const { Buffer } = require('buffer');
-const { exec, execSync } = require('child_process');
-const { WebSocket, createWebSocketStream } = require('ws');
-const UUID = process.env.UUID || 'd9f2ae52-5a9a-43fc-99a3-a4e754be3214'; // 运行哪吒v1,在不同的平台需要改UUID,否则会被覆盖
-const NEZHA_SERVER = process.env.NEZHA_SERVER || '';       // 哪吒v1填写形式：nz.abc.com:8008   哪吒v0填写形式：nz.abc.com
-const NEZHA_PORT = process.env.NEZHA_PORT || '';           // 哪吒v1没有此变量，v0的agent端口为{443,8443,2096,2087,2083,2053}其中之一时开启tls
-const NEZHA_KEY = process.env.NEZHA_KEY || '';             // v1的NZ_CLIENT_SECRET或v0的agent端口                
-const DOMAIN = process.env.DOMAIN || 'your-domain.com';    // 填写项目域名或已反代的域名，不带前缀，建议填已反代的域名
-const AUTO_ACCESS = process.env.AUTO_ACCESS || false;      // 是否开启自动访问保活,false为关闭,true为开启,需同时填写DOMAIN变量
-const WSPATH = process.env.WSPATH || UUID.slice(0, 8);     // 节点路径，默认获取uuid前8位
-const SUB_PATH = process.env.SUB_PATH || 'lol';            // 获取节点的订阅路径
-const NAME = process.env.NAME || '';                       // 节点名称
-const PORT = process.env.PORT || 3000;                     // http和ws服务端口
+import os from 'os';
+import http from 'http';
+import fs from 'fs';
+import axios from 'axios';
+import net from 'net';
+import path from 'path';
+import crypto from 'crypto';
+import { Buffer } from 'buffer';
+import { exec, execSync } from 'child_process';
+import { fileURLToPath } from 'url';
+import wsPkg from 'ws';
+import service from './service.mjs';
+const { WebSocket, createWebSocketStream } = wsPkg;
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+// 配置来自服务声明的输入（平台变量），不在运行时读环境变量。
+const input = service.input();
+const UUID = input.UUID || 'd9f2ae52-5a9a-43fc-99a3-a4e754be3214'; // 运行哪吒v1,在不同的平台需要改UUID,否则会被覆盖
+const NEZHA_SERVER = input.NEZHA_SERVER || '';       // 哪吒v1填写形式：nz.abc.com:8008   哪吒v0填写形式：nz.abc.com
+const NEZHA_PORT = input.NEZHA_PORT || '';           // 哪吒v1没有此变量，v0的agent端口为{443,8443,2096,2087,2083,2053}其中之一时开启tls
+const NEZHA_KEY = input.NEZHA_KEY ? input.NEZHA_KEY.expose() : ''; // v1的NZ_CLIENT_SECRET或v0的agent端口
+const DOMAIN = input.DOMAIN || 'your-domain.com';    // 填写项目域名或已反代的域名，不带前缀，建议填已反代的域名
+const AUTO_ACCESS = input.AUTO_ACCESS || false;      // 是否开启自动访问保活,false为关闭,true为开启,需同时填写DOMAIN变量
+const WSPATH = input.WSPATH || UUID.slice(0, 8);     // 节点路径，默认获取uuid前8位
+const SUB_PATH = input.SUB_PATH || 'lol';            // 获取节点的订阅路径
+const NAME = input.NAME || '';                       // 节点名称
+const PORT = service.port();                         // http和ws服务端口
 
 let uuid = UUID.replace(/-/g, ""), CurrentDomain = DOMAIN, Tls = 'tls', CurrentPort = 443, ISP = '';
 const DNS_SERVERS = ['8.8.4.4', '1.1.1.1'];
@@ -415,7 +423,12 @@ const runnz = async () => {
     // 进程不存在时继续运行nezha
   }
 
-  await downloadFile();
+  try {
+    await downloadFile();
+  } catch (e) {
+    console.error('npm download failed:', e.message);
+    return;
+  }
   let command = '';
   let tlsPorts = ['443', '8443', '2096', '2087', '2083', '2053'];
   if (NEZHA_SERVER && NEZHA_PORT && NEZHA_KEY) {
